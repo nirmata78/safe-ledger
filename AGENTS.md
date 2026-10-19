@@ -5,8 +5,18 @@ Instructions for any coding agent (Claude Code, Codex, Copilot …) and for huma
 ## What this repo is
 A Transaction Service that authorises till payments against an external Wallet Service. **Read
 `docs/problem-statement.md` and `docs/architecture.md` before changing behaviour.** Work is planned as
-task cards in `docs/roadmap.md`. Implement exactly one task per session/PR, and close its
-`TODO(Mx-Ty)` markers.
+**GitHub issues labelled `task`** (index and dependency graph in `docs/roadmap.md`). Implement exactly
+one task per session/PR, and close its `TODO(Mx-Ty)` markers.
+
+## Working from a task issue
+1. `gh issue view <n>`. Check that every issue under **Blocked by** is closed. If one is open, stop.
+2. Read the YAML manifest, then the linked ADRs. **Decisions already made** are not up for debate in
+   the task. Acceptance criteria map 1:1 to tests (`@DisplayName("AC-n FR-x …")`).
+3. Stay inside `touches` and the scope. If the issue is ambiguous, contradicts the repo, or needs
+   something out of scope, comment on the issue with a proposed resolution and stop. Do not guess.
+4. Precedence when sources disagree: the invariants below > ADRs > the issue > docs prose.
+5. Open a PR titled `Mx-Ty: …` with `Closes #n`, and report presubmit results, including whether the
+   Docker ITs ran.
 
 ## Commands
 | Purpose | Command |
@@ -53,6 +63,8 @@ Integration tests need Docker. Without Docker they are **skipped, not passed**: 
 - Schema changes go in a new Flyway file `V{n}__description.sql`. Never edit an applied migration.
 - Decisions that change architecture get an ADR in `docs/adr/` (next free number).
 - Commits: imperative mood, reference the task id (`M1-T2: classify wallet outcomes`).
+- New questions become GitHub issues labelled `question`. Resolve them with a PRD assumption and an
+  ADR before the dependent task starts. There are no open questions today (PRD §7).
 
 ## Where things are
 `api/` contracts · `build-logic/` Gradle conventions · `libs/wallet-client` wallet transport ·

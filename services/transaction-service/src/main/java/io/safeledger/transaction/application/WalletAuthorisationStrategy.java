@@ -8,8 +8,8 @@ import java.util.UUID;
  * Port between the authorisation use case and the wallet. One adapter per {@link DecisionMode}:
  *
  * <ul>
- *   <li>{@code DirectDebitStrategy} (M1-T3) — Phase 1, wallet v1 {@code POST /debits}
- *   <li>{@code HoldCaptureStrategy} (M3-T1) — Phase 2, wallet v2 {@code POST /holds}
+ *   <li>{@code DirectDebitStrategy} (M1-T4) — Phase 1, wallet v1 {@code POST /debits}
+ *   <li>{@code HoldCaptureStrategy} (M3-T2) — Phase 2, wallet v2 {@code POST /holds}
  * </ul>
  *
  * <p>{@link #decide} runs on the till's critical path inside the deadline. {@link #complete} and

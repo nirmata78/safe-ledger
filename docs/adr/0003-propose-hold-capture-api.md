@@ -1,6 +1,8 @@
 # ADR-0003: Phase 2 proposes a hold/capture API to the Wallet team
 
-**Status:** Proposed — awaiting the Wallet team's decision · **Date:** 2026-10-19
+**Status:** Accepted (our side) · **Date:** 2026-10-19. The Wallet team's delivery is working assumption **A9**:
+M3 is built against the stub now. Enabling Phase 2 in production is gated on contract tests against the
+Wallet sandbox (architecture §10, step 1).
 **Decision owner:** Wallet Service team lead · **Interface:** [`api/wallet-service/v2`](../api/wallet-service-v2.md)
 
 ## Problem, stated as a correctness issue (not a performance request)

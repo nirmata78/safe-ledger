@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * All tunables in one place. Values in application.yml are illustrative exercise assumptions
+ * All tunables in one place. Budget values are fixed by ADR-0007 from working assumption A11
  * (docs/architecture.md, "Deadline budget"); tune them against the wallet's measured p99.9.
  */
 @ConfigurationProperties("safeledger")

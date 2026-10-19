@@ -23,20 +23,20 @@ class PaymentsController implements PaymentsApi, ReversalsApi {
   @Override
   public ResponseEntity<Payment> createPayment(
       String idempotencyKey, PaymentRequest paymentRequest, Integer requestDeadlineMs) {
-    // TODO(M1-T1, M1-T3): idempotency gate → persist intent → strategy.decide() → respond.
+    // TODO(M1-T4): idempotency gate → persist intent → strategy.decide() → respond.
     return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
   }
 
   @Override
   public ResponseEntity<Payment> getPayment(UUID paymentId) {
-    // TODO(M1-T4)
+    // TODO(M1-T5)
     return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
   }
 
   @Override
   public ResponseEntity<Reversal> createReversal(
       String idempotencyKey, ReversalRequest reversalRequest) {
-    // TODO(M1-T4): tombstone / queue / no-op / compensate, by original state.
+    // TODO(M1-T5): tombstone / queue / no-op / compensate, by original state.
     return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
   }
 }

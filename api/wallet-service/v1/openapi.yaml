@@ -8,7 +8,7 @@ info:
     (or beneath it), so Transaction Service is **not** the only debiting party.
 
     Guarantees SafeLedger relies on (verified by contract tests against the WireMock stub; see
-    docs/prd.md §Assumptions A1–A4):
+    docs/prd.md §Assumptions A1–A4, A8):
 
     - **A1** `POST /debits` is atomic and funds-checked: it either posts the debit or rejects with
       `INSUFFICIENT_FUNDS`. It never takes the balance below the account's limit.
@@ -16,7 +16,10 @@ info:
       it is rejected with `DUPLICATE_REFERENCE` carrying the original `debitId`.
     - **A3** `GET /debits?reference=` finds a debit by reference (the only way to resolve a
       timed-out debit).
-    - **A4** Credits follow the same reference rules, so a compensating credit is safely retryable.
+    - **A4** A request the wallet accepted is applied or abandoned within T_settle = 30 s; after
+      that, "not found" on lookup is final (ADR-0008).
+    - **A8** Credits follow the same reference rules (`DUPLICATE_REFERENCE` with
+      `existingCreditId`), so a compensating credit is safely retryable.
 servers:
   - url: http://localhost:8089/wallet/v1
 tags:

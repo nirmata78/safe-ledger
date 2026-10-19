@@ -1,149 +1,123 @@
-# Roadmap and task cards
+# Roadmap
 
-Each task is sized for **one Claude Code session (≤ 30 min)**: a single PR that leaves `main` green.
-Tasks within a milestone are ordered, and later tasks build on earlier ones. Start a session with:
+Each task is one GitHub issue, sized for **one agent session (≤ 30 min)** and one PR that leaves `main`
+green. **The issue is the specification** ([ADR-0013](adr/0013-issues-as-task-specs.md)): a YAML manifest,
+the decisions already made, acceptance criteria mapped to named tests, and its dependencies (also
+recorded as GitHub "blocked by" links). This page is the index.
 
-> *Implement task M1-T1 from docs/roadmap.md. Follow AGENTS.md.*
+Start a session with:
+
+> *Implement issue #N. Follow AGENTS.md.*
+
+A task is **ready** when every issue it depends on is closed. Tasks without a path between them in the
+graph can run in parallel, for example M1-T1 ∥ M1-T2, M1-T6 ∥ M1-T4, and M3-T1 alongside M1-T4…T7.
 
 **M0, the baseline, is done:** the monorepo skeleton, contracts, wallet stub, schema, docs, CI and
-Pages, `DecisionModeRouter`, and a green `./gradlew build`.
+Pages, `DecisionModeRouter`, and a green `./gradlew presubmit`. Every open question is resolved by a
+working assumption and an ADR ([PRD §7](prd.md#7-questions-log)).
+
+## Dependency graph
+
+```mermaid
+flowchart LR
+  subgraph M1
+    M1T1["M1-T1"]
+    M1T2["M1-T2"]
+    M1T3["M1-T3"]
+    M1T4["M1-T4"]
+    M1T5["M1-T5"]
+    M1T6["M1-T6"]
+    M1T7["M1-T7"]
+  end
+  subgraph M2
+    M2T1["M2-T1"]
+    M2T2["M2-T2"]
+    M2T3["M2-T3"]
+    M2T4["M2-T4"]
+    M2T5["M2-T5"]
+  end
+  subgraph M3
+    M3T1["M3-T1"]
+    M3T2["M3-T2"]
+    M3T3["M3-T3"]
+    M3T4["M3-T4"]
+    M3T5["M3-T5"]
+  end
+  M1T2 --> M1T3
+  M1T1 --> M1T4
+  M1T3 --> M1T4
+  M1T4 --> M1T5
+  M1T1 --> M1T6
+  M1T5 --> M1T7
+  M1T6 --> M1T7
+  M1T4 --> M2T1
+  M2T1 --> M2T2
+  M2T2 --> M2T3
+  M1T7 --> M2T3
+  M1T7 --> M2T4
+  M2T2 --> M2T4
+  M2T3 --> M2T5
+  M2T4 --> M2T5
+  M1T2 --> M3T1
+  M1T3 --> M3T1
+  M3T1 --> M3T2
+  M1T7 --> M3T2
+  M3T2 --> M3T3
+  M3T3 --> M3T4
+  M3T4 --> M3T5
+  M2T1 --> M3T5
+  M2T4 --> M3T5
+```
+
+## M1 · Phase 1: correct and resilient on the existing wallet API
+
+**Exit criteria:** A till can pay, be declined and reverse. The wallet's slow, down and ambiguous modes produce fast, correct responses, and no money is lost or doubled.
+
+| Task | Issue | Title | Depends on | Proves |
+|---|---|---|---|---|
+| M1-T1 | [#1](https://github.com/nirmata78/safe-ledger/issues/1) | Local ledger repositories and inbound idempotency gate | — | FR-2, NFR-6, F6, F7, F8 |
+| M1-T2 | [#2](https://github.com/nirmata78/safe-ledger/issues/2) | Wallet v1 HTTP client with deadline-capped timeouts and outcome classification | — | NFR-1, NFR-4, FR-3, FR-4 |
+| M1-T3 | [#3](https://github.com/nirmata78/safe-ledger/issues/3) | Resilient wallet adapter: circuit breaker and bulkheads | M1-T2 | NFR-2, NFR-3, FR-6, F2 |
+| M1-T4 | [#4](https://github.com/nirmata78/safe-ledger/issues/4) | POST /v1/payments end to end with DirectDebitStrategy | M1-T1, M1-T3 | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, NFR-1, NFR-6, F1, F6 |
+| M1-T5 | [#5](https://github.com/nirmata78/safe-ledger/issues/5) | Payment read and reversal intake (tombstones, advisory lock) | M1-T4 | FR-7, FR-8, FR-9, FR-10, F10 |
+| M1-T6 | [#6](https://github.com/nirmata78/safe-ledger/issues/6) | Postgres work queue engine (SKIP LOCKED, lease, backoff, DEAD) | M1-T1 | NFR-7 |
+| M1-T7 | [#7](https://github.com/nirmata78/safe-ledger/issues/7) | Compensation workers (RESOLVE_UNKNOWN, REVERSE) and stale-request sweeper | M1-T5, M1-T6 | FR-5, FR-10, NFR-4, F4, F5 |
+
+## M2 · Operate it: switches, stand-in, observability, failure proof
+
+**Exit criteria:** On-call can tell a wallet outage from customer behaviour, orphaned money is visible, safety switches work without a deploy, and every row of the fault matrix is an automated test.
+
+| Task | Issue | Title | Depends on | Proves |
+|---|---|---|---|---|
+| M2-T1 | [#8](https://github.com/nirmata78/safe-ledger/issues/8) | Runtime switches stored in Postgres (kill switch, cohort %, stand-in on/off) | M1-T4 | FR-12, FR-15 |
+| M2-T2 | [#9](https://github.com/nirmata78/safe-ledger/issues/9) | Degradation policy and stand-in approval with atomic exposure caps (off by default) | M2-T1 | FR-14, FR-15 |
+| M2-T3 | [#10](https://github.com/nirmata78/safe-ledger/issues/10) | Stand-in post-recovery debit worker and stand-in reversal | M2-T2, M1-T7 | FR-15, FR-10 |
+| M2-T4 | [#11](https://github.com/nirmata78/safe-ledger/issues/11) | Metrics, Prometheus alert rules and orphan reconciler | M1-T7, M2-T2 | NFR-8, G2 |
+| M2-T5 | [#12](https://github.com/nirmata78/safe-ledger/issues/12) | Failure-mode test suite (fault matrix) and k6 load smoke | M2-T3, M2-T4 | G1, G2, G3, G4, F1, F2, F3, F9, F13 |
+
+## M3 · Phase 2: hold/capture and cutover
+
+**Exit criteria:** HOLD_CAPTURE works end to end against the wallet v2 stub and can be ramped by cohort and rolled back with the kill switch. Production enablement is gated on Wallet sandbox contract tests (A9).
+
+| Task | Issue | Title | Depends on | Proves |
+|---|---|---|---|---|
+| M3-T1 | [#13](https://github.com/nirmata78/safe-ledger/issues/13) | Wallet v2 (holds) HTTP client and resilient adapter | M1-T2, M1-T3 | FR-11 |
+| M3-T2 | [#14](https://github.com/nirmata78/safe-ledger/issues/14) | HoldCaptureStrategy: hold-based decision and hold compensation | M3-T1, M1-T7 | FR-11, FR-4, FR-5 |
+| M3-T3 | [#15](https://github.com/nirmata78/safe-ledger/issues/15) | Capture worker (HELD → CAPTURING → CAPTURED) | M3-T2 | FR-11, FR-13, F11 |
+| M3-T4 | [#16](https://github.com/nirmata78/safe-ledger/issues/16) | Hold reaper and TTL safety check at startup | M3-T3 | FR-13 |
+| M3-T5 | [#17](https://github.com/nirmata78/safe-ledger/issues/17) | Cutover wiring: mixed-mode proof, kill switch mid-flight, runbook | M3-T4, M2-T1, M2-T4 | FR-12, G5, F12 |
 
 ## Definition of done (every task)
-- `./gradlew presubmit` is green: Spotless, compile, unit tests, and Testcontainers ITs.
+- `./gradlew presubmit` is green, including the Testcontainers ITs, which must run and not be skipped.
+- Each acceptance criterion has a test whose display name starts with `AC-n` and a requirement id.
 - Contract changes go into `api/**` first and code second. The stub is updated in the same PR.
-- New behaviour has a test named after the requirement it proves (`FR-x` / `NFR-x` in the display name).
-- Docs touched if behaviour changed (architecture, PRD, or a new ADR). Close the `TODO(Mx-Ty)` markers.
-
----
-
-## Milestone 1: Phase 1, correct and resilient on the existing wallet API
-
-**Exit criteria:** a till can pay, be declined, and reverse. The wallet's slow, down and ambiguous modes
-produce fast, correct responses, and no money is lost or doubled.
-
-### M1-T1 · Local ledger repositories and inbound idempotency gate
-- **Goal:** FR-2. INSERT-first idempotency with fingerprint, in-flight and replay semantics.
-- **Scope:** `adapter/out/persistence` (JdbcClient repositories for `idempotency_key`, `payment`,
-  `outbox`). An `IdempotencyGate` in `application` that canonicalises JSON for the sha256 fingerprint.
-  Map `422`/`409` to RFC 9457 problems via a `@RestControllerAdvice`.
-- **Tests:** same key and same body → stored response plus `Idempotent-Replayed: true`. Same key and
-  different body → 422. Two concurrent first attempts → exactly one executes and the other gets 409
-  (use a `CountDownLatch`). Key expiry.
-- **Out of scope:** wallet calls. Stub the decision with a fake strategy.
-
-### M1-T2 · Wallet v1 client: transport, deadlines, outcome classification, resilience
-- **Goal:** NFR-1–4. Implement `WalletV1Client` in `libs/wallet-client` with Spring `RestClient` (JDK
-  HttpClient). Set the per-request timeout to `deadline.capAt(limit)`. Classify each response:
-  201 → Success; `DUPLICATE_REFERENCE` → Success (fetch or return the original id); NSF, 404 and 423 →
-  Rejected; 503, connection refused, or deadline already spent → Unavailable; read timeout after send →
-  **Ambiguous**.
-- **Resilience:** in the service's `adapter/out/wallet`, wrap the client with the Resilience4j breaker
-  `wallet` (business rejections are not recorded as failures) and the bulkheads `wallet-decision` /
-  `wallet-async`. Breaker open or bulkhead full → `Unavailable`.
-- **Tests:** a WireMock **container** (`GenericContainer("wiremock/wiremock:3.13.2")`) mounting
-  `stubs/wallet-wiremock/mappings`, so tests use the same stubs as compose. Cover every account prefix
-  (OK, NSF, DUP, BLOCKED, DOWN, SLOW, LOST, unknown). SLOW must return Ambiguous in ≤ 800 ms. A slow-call
-  storm opens the breaker.
-
-### M1-T3 · Authorise use case and DirectDebitStrategy (`POST /v1/payments` end to end)
-- **Goal:** FR-1, 3, 4, 5, 6.
-- **Flow:** gate → persist `PENDING` (mode from `DecisionModeRouter`) → `strategy.decide(deadline)` →
-  in **one transaction**: state + decision + outbox (+ `work_item RESOLVE_UNKNOWN` when unresolved) →
-  `201`. Honour `Request-Deadline-Ms`.
-- **Ambiguous path:** look up by reference within the remaining budget. Found → APPROVED. Otherwise
-  DECLINED `WALLET_TIMEOUT`, retryable, state `REVERSAL_PENDING`.
-- **Tests (IT, Postgres + WireMock containers):** one test per account prefix, asserting HTTP body,
-  DB state and outbox row. The whole call stays under 2.4 s for SLOW and LOST.
-
-### M1-T4 · Reversals, payment read, work-queue workers
-- **Goal:** FR-7, 8, 9, 10, plus the worker half of FR-5.
-- **Scope:** `GET /v1/payments/{id}`. `POST /v1/reversals` with all four original-state cases, plus a
-  tombstone and `pg_advisory_xact_lock(hashtext(key))` shared with payment intake. A `WorkQueue`
-  (claim with `FOR UPDATE SKIP LOCKED`, backoff with full jitter, max attempts → `DEAD`). Workers
-  `RESOLVE_UNKNOWN` (wait T_settle, look up, then credit or close) and `REVERSE` (credit
-  `reference=rev-{paymentId}`). `@Scheduled` polling on virtual threads using the `wallet-async`
-  bulkhead.
-- **Tests:** reversal before original → late original declined `REVERSED_BEFORE_AUTHORISATION`.
-  Reversal of APPROVED → exactly one credit, even when the worker crashes and reruns. LOST → closes
-  without a credit. Two workers never claim the same item.
-
----
-
-## Milestone 2: Operate it (policy, observability, failure-mode proof)
-
-**Exit criteria:** on-call can tell a wallet outage from customer behaviour, orphaned money is visible,
-and every failure mode in the matrix is an automated test.
-
-### M2-T1 · Degradation policy and stand-in (built, disabled)
-- **Goal:** FR-14, FR-15, ADR-0002. A table-driven `DegradationPolicy` (input: breaker state, amount,
-  account standing, exposure; output: action). `StandInExposure` tracking (a new Flyway migration, with
-  per-account and global caps checked atomically). Stand-in approvals are persisted as
-  `decision_mode=STAND_IN` and enqueue `work_item POST_STANDIN_DEBIT` for reconciliation after
-  recovery.
-- **Tests:** a parameterised table test of the policy. With the default config, stand-in never
-  approves. With it enabled, the caps are enforced under concurrency, and the kill switch disables it
-  immediately.
-
-### M2-T2 · Observability and reconciler
-- **Goal:** NFR-8 and PRD §8. Micrometer metrics from architecture §12 (SLI timer
-  `safeledger.payments.decided`, decline reasons, open-state gauges with oldest age, work-queue depth,
-  age and DEAD, breaker time open, stand-in exposure). Reconciler job: rows that are open too long →
-  re-query the wallet → resolve or **publish drift**.
-- **Deliverables:** `deploy/observability/` with Prometheus alert rules (multi-window burn rate on the
-  SLI, orphans older than 15 min, DEAD > 0, breaker open longer than 2 min). `docs/operations.md`
-  runbook sections filled in.
-- **Tests:** metrics are emitted for each outcome. The reconciler reports drift for a stub that
-  disagrees.
-
-### M2-T3 · Failure-mode test suite
-- **Goal:** prove the fault matrix in [testing.md](testing.md). WireMock fault injection (delays,
-  `CONNECTION_RESET_BY_PEER`, 50/50 flapping scenario) plus the **concurrency regression**: two
-  concurrent payments on one account that can only fund one → exactly one APPROVED. For this, add a
-  stateful stub scenario `ACC-ONE-*` (first debit 201, then NSF).
-- **Also:** a k6 smoke script under `tools/load/` (200 rps, wallet SLOW) asserting the SLI and that pool
-  saturation stays bounded.
-
----
-
-## Milestone 3: Phase 2, hold/capture and cutover
-
-**Precondition:** the Wallet team accepts ADR-0003. Until then, M3 can be built entirely against the
-stub, which proves our side is ready.
-
-### M3-T1 · Wallet v2 client and HoldCaptureStrategy
-- **Goal:** FR-11. `WalletV2Client` (same classification rules; idempotency keys `hold:`, `capture:`,
-  `release:{paymentId}`). `HoldCaptureStrategy.decide`: a hold decides the payment. Ambiguous → look up
-  by reference. On approval, persist `HELD`, `hold_id`, the **wallet's** `expiresAt`, and enqueue
-  `CAPTURE`.
-- **Tests:** a container IT for each v2 stub behaviour. A missing `Idempotency-Key` is impossible by
-  construction (the stub returns 400 if it ever happens).
-
-### M3-T2 · Capture and release workers, hold reaper
-- **Goal:** FR-10 (P2), FR-13. `CAPTURE` worker (HELD → CAPTURING → CAPTURED). `RELEASE` for reversals
-  of HELD payments. Reversal of a CAPTURED payment → compensating credit through v1. A hold reaper for
-  holds past `expiresAt` → `GET /holds/{id}` → resolve. A startup check fails fast unless
-  `hold TTL > capture retry window + reaper period`. `HOLD_NOT_ACTIVE` on capture → alert and DEAD,
-  never a silent re-debit.
-- **Tests:** a lost capture response → exactly one capture. Reversal while CAPTURING. An expired hold is
-  reaped.
-
-### M3-T3 · Cutover wiring and runbook
-- **Goal:** FR-12, ADR-0005. Workers and the reconciler dispatch on the persisted `decision_mode`.
-  Rollout properties are reloadable (`@RefreshScope`-free: read on each request from
-  `SafeLedgerProperties` behind an `AtomicReference`, updated through an actuator endpoint or config
-  reload). The rollout percentage is reported per mode in metrics.
-- **Tests:** a mixed-mode IT at 50 %, then the kill switch flipped mid-flight. In-flight HOLD_CAPTURE
-  payments still capture and new ones are DIRECT_DEBIT. Decline-rate parity between cohorts on the stub.
-- **Docs:** cutover runbook in `docs/operations.md`. Update ADR-0003 status.
-
----
+- A behaviour change that diverges from an ADR or a PRD assumption needs an ADR or a PRD update in the same PR.
+- The task's `TODO(Mx-Ty)` markers are closed.
 
 ## Deferred (not scheduled)
-- Outbox relay to Kafka (Debezium or a polling publisher), when a consumer exists (OQ-5).
+- Outbox relay to Kafka (Debezium or a polling publisher), when a consumer exists (A13, ADR-0011).
+- Daily wallet-statement reconciliation (needs a statement API from the Wallet team).
 - Risk/fraud dependency, using the same primitives with its own bulkhead and breaker.
 - Adaptive concurrency limits instead of a fixed bulkhead size.
-- Archival of `DONE` work items and expired idempotency keys.
-
-## Compressed alternative
-If you prefer fewer, longer sessions, run each **milestone as one session** (about 90 min each). Expect
-to split M1 anyway: M1-T3 and M1-T4 carry the most edge cases.
+- Archival of `DONE` work items, expired idempotency keys and published outbox rows.
+- Dashboards, and authentication of actuator endpoints (A15).

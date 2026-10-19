@@ -73,12 +73,13 @@ flowchart TB
 | Component | Responsibility | Task |
 |---|---|---|
 | Idempotency gate | Insert key `IN_FLIGHT` first; the PK violation is the duplicate signal. Compare the sha256 fingerprint (mismatch → 422). In flight → 409. Complete → replay the stored response. | M1-T1 |
-| Authorise use case | Persist intent → pick mode → `strategy.decide(deadline)` → persist decision + outbox in **one transaction** → respond | M1-T3 |
+| Authorise use case | Persist intent → pick mode → `strategy.decide(deadline)` → persist decision + outbox in **one transaction** → respond | M1-T4 |
 | DecisionModeRouter | Stable CRC32(accountNo) % 100 < `hold-capture-percent`, with kill switch | ✅ baseline |
-| Degradation policy | Maps breaker state / amount / standing → action. Stand-in disabled by default. | M2-T1 |
-| Wallet clients | One call = one `WalletOutcome` (Success, Rejected, Ambiguous, Unavailable). No exceptions on the decision path. | M1-T2, M3-T1 |
-| Workers | Claim `work_item` with `FOR UPDATE SKIP LOCKED`. Exponential backoff with full jitter, max attempts → `DEAD` | M1-T4, M3-T2 |
-| Reconciler | Re-checks open items against the wallet. Never resolves drift silently: it **publishes** it. | M2-T2, M3-T2 |
+| Runtime switches | Kill switch, cohort %, stand-in on/off. Postgres-backed, refreshed every 5 s (ADR-0012) | M2-T1 |
+| Degradation policy | On `Unavailable`: switches / amount / standing / exposure → stand-in approve or decline retryable (ADR-0009). Stand-in disabled by default. | M2-T2, M2-T3 |
+| Wallet clients | One call = one `WalletOutcome` (Success, Rejected, Ambiguous, Unavailable), classified per ADR-0007. No exceptions on the decision path. | M1-T2, M1-T3, M3-T1 |
+| Workers | Claim `work_item` with `FOR UPDATE SKIP LOCKED`. Policy, compensation and the stale sweeper are in ADR-0008 | M1-T6, M1-T7, M2-T3, M3-T3 |
+| Reconciler / hold reaper | Finds orphaned open payments and expired holds. It re-enqueues what it can, and never resolves drift silently: it **publishes** it (ADR-0011). | M2-T4, M3-T4 |
 
 ## 4. Phase 1: debit-as-authorisation (existing wallet API)
 
@@ -143,7 +144,7 @@ sequenceDiagram
     S-->>T: 201 DECLINED
   else ambiguous
     S->>W: GET /{acct}/holds?reference=paymentId
-    Note over S: found → HELD/APPROVED · otherwise decline + RELEASE job (or let TTL expire)
+    Note over S: found → HELD/APPROVED · otherwise decline WALLET_TIMEOUT + RESOLVE_UNKNOWN<br/>(releases the hold if it landed, ADR-0008 · never relies on TTL alone)
   end
 ```
 
@@ -160,6 +161,13 @@ stateDiagram-v2
   PENDING --> DEBITED: P1 debit posted
   PENDING --> HELD: P2 hold placed
   PENDING --> DECLINED: NSF / blocked / wallet unavailable / reversed-before-auth
+  PENDING --> STANDIN_APPROVED: wallet unavailable + policy (ADR-0009, off by default)
+  STANDIN_APPROVED --> DEBITED: post-recovery debit
+  STANDIN_APPROVED --> STANDIN_UNRECOVERED: post-recovery debit rejected
+  STANDIN_APPROVED --> REVERSAL_PENDING: till reversal
+  HELD --> CAPTURE_FAILED: hold expired / not active (alert)
+  CAPTURING --> REVERSAL_PENDING: till reversal (compensator reads hold status)
+  PENDING --> REVERSAL_PENDING: stale request sweeper
   PENDING --> UNKNOWN: timeout after send
   UNKNOWN --> DEBITED: lookup found (within deadline)
   UNKNOWN --> HELD: lookup found (within deadline)
@@ -177,9 +185,14 @@ stateDiagram-v2
   DEBITED --> [*]
 ```
 
-External mapping (`PaymentState.externalStatus()`): DEBITED/HELD/CAPTURING/CAPTURED → `APPROVED`,
-DECLINED → `DECLINED`, REVERSAL_PENDING → `REVERSAL_PENDING`, REVERSED → `REVERSED`. PENDING and UNKNOWN
-are never shown to a till, because they always resolve before the response.
+External mapping (`PaymentState.externalStatus()`): DEBITED/HELD/CAPTURING/CAPTURED/STANDIN_APPROVED/
+STANDIN_UNRECOVERED/CAPTURE_FAILED → `APPROVED`, DECLINED → `DECLINED`, REVERSAL_PENDING →
+`REVERSAL_PENDING`, REVERSED → `REVERSED`. PENDING and UNKNOWN are never shown to a till.
+
+`UNKNOWN` is an **in-memory** classification inside one request and is never persisted (ADR-0008).
+`PENDING` persists only while a request runs, or after a crash. The stale-request sweeper closes it.
+The `STANDIN_*` and `CAPTURE_FAILED` states are added to `PaymentState` by the tasks that introduce them
+(M2-T2, M2-T3, M3-T3).
 
 ## 7. Idempotency: two independent keys
 
@@ -196,7 +209,7 @@ A retryable technical decline is **final for that key**. The till retries the pa
 
 ## 8. Resilience: deadline budget and configuration
 
-All numbers are illustrative exercise assumptions (A7). Tune them from OQ-1.
+Numbers, timeout classification and the retry rule are fixed by [ADR-0007](adr/0007-deadline-timeouts-retries.md) (assumption A11).
 
 | Hop | Budget |
 |---|---|
@@ -220,13 +233,16 @@ All numbers are illustrative exercise assumptions (A7). Tune them from OQ-1.
 Bulkheads: `wallet-decision` (40, no wait) and `wallet-async` (8). Workers can never consume the
 till path's permits.
 
-## 9. Degradation policy (M2-T1)
+## 9. Degradation policy (M2-T2, rules in [ADR-0009](adr/0009-stand-in-parameters.md))
 
 | Tier | Condition (wallet unavailable) | Action | Default |
 |---|---|---|---|
 | 0 | stand-in enabled ∧ amount ≤ floor ∧ account and global exposure under caps | APPROVE as `STAND_IN`, flag it, reconcile by posting the debit after recovery | **off** (floor = 0) |
 | 1 | otherwise | DECLINE `WALLET_UNAVAILABLE`, retryable, `Retry-After` | **on** |
-| 2 | blocked or flagged account, high value | DECLINE, not retryable, no stand-in | on |
+
+The policy runs only when the decision call was `Unavailable`. It never runs on `Ambiguous`. A tier-0
+approval needs every condition in ADR-0009 (known account, no recent block, single currency, both
+caps reserved atomically).
 
 Stand-in is real credit risk. Because of the legacy debiters (C2), we cannot even estimate the
 balance conservatively. It exists so the business can **choose** to buy availability with risk,
@@ -238,8 +254,8 @@ explicitly, with a kill switch. It must never become an accidental default.
    verified.
 2. `hold-capture-percent`: 0 → 1 → 10 → 50 → 100. Hold at each step until the decline rate, p99,
    orphaned holds and drift look like the `DIRECT_DEBIT` control cohort.
-3. Kill switch (`rollout.kill-switch=true`) sends every **new** payment back to `DIRECT_DEBIT`
-   instantly. In-flight `HOLD_CAPTURE` payments still capture or release through their own workers.
+3. Kill switch (runtime switch `rollout.kill-switch=true`, ADR-0012) sends every **new** payment back
+   to `DIRECT_DEBIT` within 5 s on every instance. In-flight `HOLD_CAPTURE` payments still capture or release through their own workers.
 4. After 100 % plus a soak period, Phase 1 code stays available as the kill-switch target until the
    Wallet team deprecates v1 debits for this use.
 
@@ -252,7 +268,7 @@ Two indexes carry the design:
 - The partial index `ix_payment_open` (state IN open states) keeps reaper and reconciler queries
   proportional to *outstanding* work, not to history.
 
-## 12. Observability (M2-T2)
+## 12. Observability (M2-T4)
 
 | Signal | Why |
 |---|---|

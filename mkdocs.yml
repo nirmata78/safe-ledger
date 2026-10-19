@@ -41,6 +41,13 @@ nav:
       - adr/0004-postgres-work-queue.md
       - adr/0005-cohort-cutover.md
       - adr/0006-monorepo-contract-first.md
+      - adr/0007-deadline-timeouts-retries.md
+      - adr/0008-settle-window-and-compensation.md
+      - adr/0009-stand-in-parameters.md
+      - adr/0010-idempotency-key-retention.md
+      - adr/0011-outbox-events-without-relay.md
+      - adr/0012-runtime-switches.md
+      - adr/0013-issues-as-task-specs.md
   - API:
       - Transaction Service v1: api/transaction-service.md
       - Wallet Service v1 (existing): api/wallet-service-v1.md

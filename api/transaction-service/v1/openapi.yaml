@@ -74,7 +74,15 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: |
+            `PAYMENT_NOT_FOUND`, or `PAYMENT_NOT_YET_DECIDED` while the original request is still
+            running (with `Retry-After: 1`).
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /reversals:
     post:
       tags: [Reversals]
@@ -92,6 +100,10 @@ paths:
         | `APPROVED` | Funds are returned asynchronously (compensating credit / hold release) |
 
         Always `202`: the money movement is asynchronous; nobody is waiting at the till for it.
+        One reversal per original: a second reversal for the same `originalIdempotencyKey` (under a
+        different `Idempotency-Key`) returns the existing reversal. A reversal that lands while the
+        original is in flight does not change the original's response: that response reports the
+        decision, and `GET /payments/{id}` shows `REVERSAL_PENDING` afterwards.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -122,7 +134,9 @@ components:
       required: false
       description: |
         Remaining client budget in milliseconds. The service answers within
-        `min(this − network slack, server budget)`. Default server budget 2400 ms.
+        `clamp(this − 600 ms, 0, 2400 ms)` (600 ms is network slack). Absent → 2400 ms. If less
+        than 50 ms remains, the wallet is not called and the payment is declined
+        `WALLET_UNAVAILABLE`, retryable (ADR-0007).
       schema: { type: integer, minimum: 100, maximum: 10000 }
   schemas:
     Money:
@@ -210,7 +224,13 @@ components:
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        code: { type: string, description: Stable machine-readable code }
+        code:
+          type: string
+          description: |
+            Stable machine-readable code. One of: `VALIDATION_FAILED` (400),
+            `IDEMPOTENCY_KEY_MISSING` (400), `PAYMENT_NOT_FOUND` / `PAYMENT_NOT_YET_DECIDED` (404),
+            `IDEMPOTENCY_IN_FLIGHT` (409), `IDEMPOTENCY_KEY_REUSED` / `IDEMPOTENCY_KEY_EXPIRED` (422),
+            `SERVICE_UNAVAILABLE` (503).
   responses:
     BadRequest:
       description: Request failed validation
@@ -230,7 +250,10 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     IdempotencyKeyReused:
-      description: This Idempotency-Key was used with a different request body.
+      description: |
+        `IDEMPOTENCY_KEY_REUSED`: this Idempotency-Key was used with a different request body.
+        `IDEMPOTENCY_KEY_EXPIRED`: the key is older than its 24 h retention. It is never re-executed;
+        start a new payment with a new key (ADR-0010).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

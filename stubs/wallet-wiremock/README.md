@@ -11,7 +11,7 @@ Rules:
 - Every behaviour documented in `api/wallet-service/**` must have a mapping here, in the same PR.
 - Lower `priority` wins. Catch-alls use priority 9–10.
 - Responses use WireMock response templating (`{{jsonPath request.body '$.reference'}}`, `{{now}}`).
-- Stateful scenarios (e.g. `ACC-ONE-*`: first debit succeeds, then NSF) are added in M2-T3.
+- Stateful scenarios (e.g. `ACC-ONE-*`: first debit succeeds, then NSF) are added in M2-T5.
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up -d wallet

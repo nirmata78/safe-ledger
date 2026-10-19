@@ -19,7 +19,7 @@ server:
 safeledger:
   wallet:
     base-url: ${WALLET_BASE_URL:http://localhost:8089/wallet}
-  # Illustrative exercise numbers. Every timeout is strictly shorter than its caller's.
+  # Fixed by ADR-0007 (assumes wallet p99.9 <= 400 ms, A11). Every timeout is shorter than its caller's.
   budget:
     server-total: 2400ms        # till abandons at ~3000 ms; 600 ms for network + slack
     wallet-decision-call: 800ms # POST /debits (P1) or POST /holds (P2), capped by remaining budget

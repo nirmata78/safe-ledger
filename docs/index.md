@@ -17,8 +17,8 @@ The design has two phases:
 Start here:
 
 1. [Problem statement](problem-statement.md): the race, the outage, and the constraints
-2. [PRD](prd.md): requirements, assumptions, open questions
+2. [PRD](prd.md): requirements, assumptions, and the questions log (no open questions)
 3. [Architecture](architecture.md): sequences, state machine, resilience numbers
 4. [ADRs](adr/index.md): the decisions and their alternatives
-5. [Roadmap](roadmap.md): milestones and task cards
+5. [Roadmap](roadmap.md): milestones, dependency graph, and links to the task issues
 6. API: [Transaction v1](api/transaction-service.md) · [Wallet v1](api/wallet-service-v1.md) · [Wallet v2 proposal](api/wallet-service-v2.md)

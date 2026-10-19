@@ -1,6 +1,7 @@
 # Operations
 
-> Skeleton. Alert rules and dashboards land in M2-T2. The cutover runbook is finalised in M3-T3.
+> Skeleton. Alert rules land in M2-T4. The cutover runbook is finalised in M3-T5. Runtime switches
+> (ADR-0012) land in M2-T1.
 
 ## SLO
 
@@ -22,13 +23,13 @@ burn, 6 h / 30 m slow burn).
 
 | Switch | Property | Effect |
 |---|---|---|
-| Phase 2 cohort | `safeledger.rollout.hold-capture-percent` | Share of accounts on HOLD_CAPTURE for new payments |
-| Kill switch | `safeledger.rollout.kill-switch` | All new payments use DIRECT_DEBIT |
-| Stand-in | `safeledger.stand-in.enabled` + caps | Approve under the floor limit while the wallet is unavailable. Needs business sign-off. |
+| Phase 2 cohort | runtime switch `rollout.hold-capture-percent` (`POST /actuator/switches`) | Share of accounts on HOLD_CAPTURE for new payments, on every instance within 5 s |
+| Kill switch | runtime switch `rollout.kill-switch` | All new payments use DIRECT_DEBIT within 5 s |
+| Stand-in | runtime switch `stand-in.enabled`; floor and caps in `application.yml` | Approve under the floor limit while the wallet is unavailable. Needs Head of Risk sign-off (ADR-0009). |
 
 ## Runbook: cutover (draft)
 
 1. Confirm wallet v2 invariants H1–H5 against their sandbox (contract tests).
 2. Set the percentage to 1. Watch for 24 h: decline rate per mode, p99, orphaned holds, drift.
 3. Go 10 → 50 → 100, holding 24–72 h at each step.
-4. Rollback: kill switch = true. No other action is needed, because in-flight holds finish on their own.
+4. Rollback: `POST /actuator/switches {"name":"rollout.kill-switch","value":"true"}`. No other action is needed, because in-flight holds finish on their own.

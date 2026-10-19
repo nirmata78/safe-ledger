@@ -46,4 +46,6 @@ docs/                     documentation site
 ```
 
 ## Status
-Baseline (M0) complete. Next: [M1-T1](docs/roadmap.md#m1-t1-local-ledger-repositories-and-inbound-idempotency-gate).
+Baseline (M0) complete, with no open questions (every one is resolved by an assumption and an ADR). The work is
+[17 task issues](https://github.com/nirmata78/safe-ledger/issues?q=is%3Aissue+label%3Atask) in three milestones.
+Index and dependency graph: [docs/roadmap.md](docs/roadmap.md). Ready to start: M1-T1 (#1) and M1-T2 (#2).
