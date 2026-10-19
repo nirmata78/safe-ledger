@@ -1,0 +1,23 @@
+{
+  "name": "v2 release",
+  "priority": 5,
+  "request": {
+    "method": "DELETE",
+    "urlPathPattern": "/wallet/v2/holds/[^/]+",
+    "headers": {
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"holdId\":\"{{request.pathSegments.[3]}}\",\"reference\":\"ref\",\"accountNo\":\"ACC-OK-0001\",\"amount\":{\"minorUnits\":1000,\"currency\":\"NGN\"},\"status\":\"RELEASED\",\"expiresAt\":\"{{now offset='300 seconds'}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

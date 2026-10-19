@@ -1,0 +1,18 @@
+{
+  "name": "v1 debit OK",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v1/ACC-OK-[^/]+/debits"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"debitId\":\"dbt-{{randomValue type='UUID'}}\",\"reference\":\"{{jsonPath request.body '$.reference'}}\",\"amount\":{{{jsonPath request.body '$.amount'}}},\"postedAt\":\"{{now}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

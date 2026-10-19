@@ -1,0 +1,19 @@
+{
+  "name": "v1 debit LOST (never lands)",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v1/ACC-LOST-[^/]+/debits"
+  },
+  "response": {
+    "status": 504,
+    "headers": {
+      "Content-Type": "application/problem+json"
+    },
+    "body": "{\"code\":\"UNAVAILABLE\",\"title\":\"Gateway timeout\"}",
+    "transformers": [
+      "response-template"
+    ],
+    "fixedDelayMilliseconds": 3000
+  }
+}

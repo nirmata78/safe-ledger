@@ -1,0 +1,176 @@
+openapi: 3.0.3
+info:
+  title: Wallet Service — v1 (EXISTING, owned by the Wallet team)
+  version: 1.0.0
+  description: |
+    The Wallet API **as it exists today**, described from the consumer side. SafeLedger does not
+    own or change this service. Several legacy systems debit the same accounts through this API
+    (or beneath it), so Transaction Service is **not** the only debiting party.
+
+    Guarantees SafeLedger relies on (verified by contract tests against the WireMock stub; see
+    docs/prd.md §Assumptions A1–A4):
+
+    - **A1** `POST /debits` is atomic and funds-checked: it either posts the debit or rejects with
+      `INSUFFICIENT_FUNDS`. It never takes the balance below the account's limit.
+    - **A2** `reference` is unique per account. A repeated reference does not post a second debit;
+      it is rejected with `DUPLICATE_REFERENCE` carrying the original `debitId`.
+    - **A3** `GET /debits?reference=` finds a debit by reference (the only way to resolve a
+      timed-out debit).
+    - **A4** Credits follow the same reference rules, so a compensating credit is safely retryable.
+servers:
+  - url: http://localhost:8089/wallet/v1
+tags:
+  - name: Balances
+  - name: Debits
+  - name: Credits
+paths:
+  /{accountNo}/balances:
+    get:
+      tags: [Balances]
+      operationId: getBalances
+      summary: Point-in-time balance (volatile; never use to make a debit decision)
+      parameters: [ { $ref: '#/components/parameters/AccountNo' } ]
+      responses:
+        '200':
+          description: Balances
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Balances' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /{accountNo}/debits:
+    post:
+      tags: [Debits]
+      operationId: postDebit
+      summary: Atomic, funds-checked debit
+      parameters: [ { $ref: '#/components/parameters/AccountNo' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DebitRequest' }
+      responses:
+        '201':
+          description: Debit posted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Debit' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: '`INSUFFICIENT_FUNDS` or `DUPLICATE_REFERENCE` (body carries `existingDebitId`)'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/WalletProblem' }
+        '423': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Debits]
+      operationId: findDebits
+      summary: Look up a debit by client reference
+      parameters:
+        - { $ref: '#/components/parameters/AccountNo' }
+        - name: reference
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Zero or one debit
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Debit' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /{accountNo}/credits:
+    post:
+      tags: [Credits]
+      operationId: postCredit
+      summary: Credit (used by SafeLedger only as a compensating reversal of its own debit)
+      parameters: [ { $ref: '#/components/parameters/AccountNo' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreditRequest' }
+      responses:
+        '201':
+          description: Credit posted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Credit' }
+        '409':
+          description: '`DUPLICATE_REFERENCE` (body carries `existingCreditId`)'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/WalletProblem' }
+        '503': { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    AccountNo:
+      name: accountNo
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    Money:
+      type: object
+      required: [minorUnits, currency]
+      properties:
+        minorUnits: { type: integer, format: int64 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+    Balances:
+      type: object
+      required: [accountNo, ledgerBalance, availableBalance, asOf]
+      properties:
+        accountNo: { type: string }
+        ledgerBalance: { $ref: '#/components/schemas/Money' }
+        availableBalance: { $ref: '#/components/schemas/Money' }
+        asOf: { type: string, format: date-time }
+    DebitRequest:
+      type: object
+      required: [reference, amount]
+      properties:
+        reference: { type: string, maxLength: 64, description: Unique per account. SafeLedger sends the paymentId. }
+        amount: { $ref: '#/components/schemas/Money' }
+        narration: { type: string, maxLength: 140 }
+    Debit:
+      type: object
+      required: [debitId, reference, amount, postedAt]
+      properties:
+        debitId: { type: string }
+        reference: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        postedAt: { type: string, format: date-time }
+    CreditRequest:
+      type: object
+      required: [reference, amount]
+      properties:
+        reference: { type: string, maxLength: 64 }
+        amount: { $ref: '#/components/schemas/Money' }
+        reversalOfDebitId: { type: string }
+        narration: { type: string, maxLength: 140 }
+    Credit:
+      type: object
+      required: [creditId, reference, amount, postedAt]
+      properties:
+        creditId: { type: string }
+        reference: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        postedAt: { type: string, format: date-time }
+    WalletProblem:
+      type: object
+      required: [code, title]
+      properties:
+        code:
+          type: string
+          enum: [INSUFFICIENT_FUNDS, DUPLICATE_REFERENCE, ACCOUNT_NOT_FOUND, ACCOUNT_BLOCKED, UNAVAILABLE]
+        title: { type: string }
+        existingDebitId: { type: string }
+        existingCreditId: { type: string }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/WalletProblem' }

@@ -1,0 +1,245 @@
+openapi: 3.0.3
+info:
+  title: Transaction Service — POS Payments API
+  version: 1.0.0
+  description: |
+    Synchronous payment authorisation for card-present / till callers.
+
+    **The caller is a human at a till.** Every `POST /payments` returns a final decision
+    (`APPROVED` or `DECLINED`) inside the caller's deadline. The decision is never queued.
+    A technical failure (wallet slow/unavailable/ambiguous) is a fast, *retryable* decline —
+    never a silent "pending".
+
+    **Idempotency.** Every mutating call carries a client-generated `Idempotency-Key`, reused on
+    every retry of the same business intent. A replay returns the stored response; a replay with
+    the same key and a different body is `422`; a replay while the first attempt is still running
+    is `409`.
+
+    **Reversal.** A till that timed out does not know the `paymentId`, so reversal is addressed by
+    the *original* `Idempotency-Key`. A reversal may arrive before, during, or after the original
+    payment — all three are handled (see `POST /reversals`).
+  contact:
+    name: SafeLedger
+servers:
+  - url: http://localhost:8080/v1
+tags:
+  - name: Payments
+  - name: Reversals
+paths:
+  /payments:
+    post:
+      tags: [Payments]
+      operationId: createPayment
+      summary: Authorise and debit a payment, synchronously
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestDeadline'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentRequest' }
+      responses:
+        '201':
+          description: |
+            A decision was made. Inspect `status`: `APPROVED` or `DECLINED`.
+            A declined payment is still a successfully *processed* request.
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this body is a stored response for a repeated key'
+              schema: { type: boolean }
+            Retry-After:
+              description: Present on retryable technical declines, in seconds
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/IdempotencyInProgress' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /payments/{paymentId}:
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: Read a payment's current state
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /reversals:
+    post:
+      tags: [Reversals]
+      operationId: createReversal
+      summary: Reverse a payment, addressed by the original Idempotency-Key
+      description: |
+        Mirrors ISO 8583 reversal advice: the till sends it when it did not receive (or could not
+        complete) the original response. Semantics by original-payment state:
+
+        | Original state | Effect |
+        |---|---|
+        | not yet seen | A tombstone is recorded; a late-arriving original with that key is declined `REVERSED_BEFORE_AUTHORISATION` |
+        | in flight | Reversal is queued; it is applied once the original reaches a decision |
+        | `DECLINED` | No money moved; reversal completes immediately as a no-op |
+        | `APPROVED` | Funds are returned asynchronously (compensating credit / hold release) |
+
+        Always `202`: the money movement is asynchronous; nobody is waiting at the till for it.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReversalRequest' }
+      responses:
+        '202':
+          description: Reversal accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reversal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/IdempotencyInProgress' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated (UUIDv4/v7 recommended), one per business intent, reused across retries.
+      schema: { type: string, minLength: 8, maxLength: 64, pattern: '^[A-Za-z0-9_\-]+$' }
+    RequestDeadline:
+      name: Request-Deadline-Ms
+      in: header
+      required: false
+      description: |
+        Remaining client budget in milliseconds. The service answers within
+        `min(this − network slack, server budget)`. Default server budget 2400 ms.
+      schema: { type: integer, minimum: 100, maximum: 10000 }
+  schemas:
+    Money:
+      type: object
+      required: [minorUnits, currency]
+      properties:
+        minorUnits:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Amount in the currency's minor unit (kobo, cents). Never floating point.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: NGN
+    PaymentRequest:
+      type: object
+      required: [accountNo, amount, terminalId, merchantId]
+      properties:
+        accountNo: { type: string, minLength: 6, maxLength: 20, example: ACC-OK-0001 }
+        amount: { $ref: '#/components/schemas/Money' }
+        terminalId: { type: string, maxLength: 32 }
+        merchantId: { type: string, maxLength: 32 }
+        narration: { type: string, maxLength: 140 }
+    PaymentStatus:
+      type: string
+      description: |
+        Externally visible status. Internal states (PENDING, UNKNOWN, CAPTURING, …) are richer
+        and documented in docs/architecture.md; they map onto these four.
+      enum: [APPROVED, DECLINED, REVERSAL_PENDING, REVERSED]
+    DeclineReason:
+      type: string
+      enum:
+        - INSUFFICIENT_FUNDS
+        - ACCOUNT_NOT_FOUND
+        - ACCOUNT_BLOCKED
+        - WALLET_UNAVAILABLE
+        - WALLET_TIMEOUT
+        - REVERSED_BEFORE_AUTHORISATION
+    DecisionMode:
+      type: string
+      description: Which wallet mechanism produced the decision. Fixed for the payment's lifetime.
+      enum: [DIRECT_DEBIT, HOLD_CAPTURE, STAND_IN]
+    Payment:
+      type: object
+      required: [paymentId, status, accountNo, amount, decisionMode, createdAt]
+      properties:
+        paymentId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        declineReason: { $ref: '#/components/schemas/DeclineReason' }
+        retryable:
+          type: boolean
+          description: True when the decline is technical and the till may retry (with a NEW Idempotency-Key, because the outcome is final for this one).
+        accountNo: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        decisionMode: { $ref: '#/components/schemas/DecisionMode' }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+    ReversalReason:
+      type: string
+      enum: [TERMINAL_TIMEOUT, CUSTOMER_CANCELLED, MERCHANT_VOID, TERMINAL_ERROR]
+    ReversalRequest:
+      type: object
+      required: [originalIdempotencyKey, reason]
+      properties:
+        originalIdempotencyKey: { type: string, minLength: 8, maxLength: 64 }
+        reason: { $ref: '#/components/schemas/ReversalReason' }
+    ReversalStatus:
+      type: string
+      enum: [ACCEPTED, AWAITING_ORIGINAL, COMPLETED, NOT_REQUIRED]
+    Reversal:
+      type: object
+      required: [reversalId, originalIdempotencyKey, status]
+      properties:
+        reversalId: { type: string, format: uuid }
+        originalIdempotencyKey: { type: string }
+        paymentId: { type: string, format: uuid, description: Absent when the original has not been seen }
+        status: { $ref: '#/components/schemas/ReversalStatus' }
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, description: Stable machine-readable code }
+  responses:
+    BadRequest:
+      description: Request failed validation
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such resource
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    IdempotencyInProgress:
+      description: An earlier attempt with this Idempotency-Key is still executing. Retry shortly.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    IdempotencyKeyReused:
+      description: This Idempotency-Key was used with a different request body.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ServiceUnavailable:
+      description: |
+        Transaction Service itself cannot accept work (own database unavailable, overload shedding).
+        Wallet degradation is NOT reported this way — it is a `201` with a retryable decline.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

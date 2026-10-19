@@ -1,0 +1,18 @@
+{
+  "name": "v1 credit OK",
+  "priority": 6,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v1/ACC-[A-Z]+-[^/]+/credits"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"creditId\":\"crd-{{randomValue type='UUID'}}\",\"reference\":\"{{jsonPath request.body '$.reference'}}\",\"amount\":{{{jsonPath request.body '$.amount'}}},\"postedAt\":\"{{now}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

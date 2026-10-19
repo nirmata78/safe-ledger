@@ -1,0 +1,223 @@
+openapi: 3.0.3
+info:
+  title: Wallet Service — v2 Holds extension (PROPOSED by SafeLedger, to be owned by the Wallet team)
+  version: 2.0.0-proposal
+  description: |
+    **Status: proposal** — see docs/adr/0003-propose-hold-capture-api.md. This is the interface
+    request SafeLedger makes to the Wallet team. Until it ships, SafeLedger runs Phase 1
+    (direct debit, v1). Once shipped, SafeLedger cuts over by account cohort (ADR-0005).
+
+    Additive: every v1 endpoint keeps working unchanged. v2 adds reservations ("holds").
+
+    **Invariants the Wallet team must guarantee (preconditions of the cutover):**
+
+    - **H1** `available = ledger − Σ(active holds)`, and **every** debit path — including legacy
+      systems that never call this API — is checked against `available`, not `ledger`.
+      Consequence: a capture within a held amount cannot fail for funds.
+    - **H2** `POST /holds` is atomic: it reserves or rejects with `INSUFFICIENT_FUNDS` in one step.
+    - **H3** Every mutating call is idempotent on `Idempotency-Key`: a replay returns the original
+      result (same `holdId`), never a second effect.
+    - **H4** A hold expires at `expiresAt` (wallet clock) and its funds return to `available`.
+      `expiresAt` is authoritative; SafeLedger never computes expiry locally.
+    - **H5** Capture of an expired or released hold is rejected (`409 HOLD_NOT_ACTIVE`), never
+      silently posted.
+servers:
+  - url: http://localhost:8089/wallet/v2
+tags:
+  - name: Holds
+  - name: Balances
+paths:
+  /{accountNo}/balances:
+    get:
+      tags: [Balances]
+      operationId: getBalancesV2
+      summary: Balances including the held amount
+      parameters: [ { $ref: '#/components/parameters/AccountNo' } ]
+      responses:
+        '200':
+          description: Balances
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Balances' }
+  /{accountNo}/holds:
+    post:
+      tags: [Holds]
+      operationId: placeHold
+      summary: Atomically reserve funds
+      parameters:
+        - { $ref: '#/components/parameters/AccountNo' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HoldRequest' }
+      responses:
+        '201':
+          description: Hold placed (or an idempotent replay of the original placement)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: '`INSUFFICIENT_FUNDS`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/WalletProblem' }
+        '423': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Holds]
+      operationId: findHolds
+      summary: Find a hold by client reference — resolves a timed-out placement that never returned a holdId
+      parameters:
+        - { $ref: '#/components/parameters/AccountNo' }
+        - name: reference
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Zero or one hold
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Hold' }
+  /holds/{holdId}:
+    get:
+      tags: [Holds]
+      operationId: getHold
+      summary: Read a hold's state (side-effect free; safe as a breaker half-open probe)
+      parameters: [ { $ref: '#/components/parameters/HoldId' } ]
+      responses:
+        '200':
+          description: The hold
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Holds]
+      operationId: releaseHold
+      summary: Release a hold early. Idempotent by state.
+      parameters:
+        - { $ref: '#/components/parameters/HoldId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200':
+          description: Hold is RELEASED (or was already RELEASED/EXPIRED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '409':
+          description: '`HOLD_ALREADY_CAPTURED`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/WalletProblem' }
+  /holds/{holdId}/capture:
+    post:
+      tags: [Holds]
+      operationId: captureHold
+      summary: Convert a hold into a posted debit (amount ≤ held amount)
+      parameters:
+        - { $ref: '#/components/parameters/HoldId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptureRequest' }
+      responses:
+        '200':
+          description: Captured (or idempotent replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '409':
+          description: '`HOLD_NOT_ACTIVE` (expired/released) or `AMOUNT_EXCEEDS_HOLD`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/WalletProblem' }
+        '503': { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    AccountNo:
+      name: accountNo
+      in: path
+      required: true
+      schema: { type: string }
+    HoldId:
+      name: holdId
+      in: path
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Per operation. SafeLedger derives it deterministically so it survives restarts:
+        place = `hold:{paymentId}`, capture = `capture:{paymentId}`, release = `release:{paymentId}`.
+      schema: { type: string, maxLength: 80 }
+  schemas:
+    Money:
+      type: object
+      required: [minorUnits, currency]
+      properties:
+        minorUnits: { type: integer, format: int64 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+    Balances:
+      type: object
+      required: [accountNo, ledgerBalance, heldAmount, availableBalance, asOf]
+      properties:
+        accountNo: { type: string }
+        ledgerBalance: { $ref: '#/components/schemas/Money' }
+        heldAmount: { $ref: '#/components/schemas/Money' }
+        availableBalance: { $ref: '#/components/schemas/Money' }
+        asOf: { type: string, format: date-time }
+    HoldRequest:
+      type: object
+      required: [reference, amount, ttlSeconds]
+      properties:
+        reference: { type: string, maxLength: 64, description: SafeLedger sends the paymentId }
+        amount: { $ref: '#/components/schemas/Money' }
+        ttlSeconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          description: Must exceed SafeLedger's max capture retry window + reaper period (see architecture §TTL rule)
+    CaptureRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+    HoldStatus:
+      type: string
+      enum: [HELD, CAPTURED, RELEASED, EXPIRED]
+    Hold:
+      type: object
+      required: [holdId, reference, accountNo, amount, status, expiresAt]
+      properties:
+        holdId: { type: string }
+        reference: { type: string }
+        accountNo: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        capturedAmount: { $ref: '#/components/schemas/Money' }
+        status: { $ref: '#/components/schemas/HoldStatus' }
+        expiresAt: { type: string, format: date-time }
+        debitId: { type: string, description: Set once CAPTURED }
+    WalletProblem:
+      type: object
+      required: [code, title]
+      properties:
+        code:
+          type: string
+          enum: [INSUFFICIENT_FUNDS, ACCOUNT_NOT_FOUND, ACCOUNT_BLOCKED, IDEMPOTENCY_KEY_REQUIRED, HOLD_NOT_ACTIVE, HOLD_ALREADY_CAPTURED, AMOUNT_EXCEEDS_HOLD, UNAVAILABLE]
+        title: { type: string }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/WalletProblem' }

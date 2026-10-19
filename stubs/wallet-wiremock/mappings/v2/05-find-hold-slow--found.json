@@ -1,0 +1,23 @@
+{
+  "name": "v2 find hold SLOW -> found",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/wallet/v2/ACC-SLOW-[^/]+/holds",
+    "queryParameters": {
+      "reference": {
+        "matches": ".+"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "[{\"holdId\":\"hld-late-0001\",\"reference\":\"{{request.query.reference}}\",\"accountNo\":\"{{request.pathSegments.[2]}}\",\"amount\":{\"minorUnits\":1000,\"currency\":\"NGN\"},\"status\":\"HELD\",\"expiresAt\":\"{{now offset='300 seconds'}}\"}]",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

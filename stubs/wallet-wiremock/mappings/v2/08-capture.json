@@ -1,0 +1,23 @@
+{
+  "name": "v2 capture",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v2/holds/[^/]+/capture",
+    "headers": {
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"holdId\":\"{{request.pathSegments.[3]}}\",\"reference\":\"ref\",\"accountNo\":\"ACC-OK-0001\",\"amount\":{\"minorUnits\":1000,\"currency\":\"NGN\"},\"status\":\"CAPTURED\",\"expiresAt\":\"{{now offset='300 seconds'}}\",\"debitId\":\"dbt-{{randomValue type='UUID'}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

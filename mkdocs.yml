@@ -1,0 +1,50 @@
+site_name: SafeLedger
+site_description: Reference design for resilient, correct wallet-backed payment authorisation
+site_url: https://nirmata78.github.io/safe-ledger/
+repo_url: https://github.com/nirmata78/safe-ledger
+repo_name: nirmata78/safe-ledger
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.highlight]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/brightness-7, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/brightness-4, name: Light mode }
+
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Problem statement: problem-statement.md
+  - PRD: prd.md
+  - Architecture: architecture.md
+  - Decisions:
+      - adr/index.md
+      - adr/0001-debit-as-authorisation.md
+      - adr/0002-never-queue-the-decision.md
+      - adr/0003-propose-hold-capture-api.md
+      - adr/0004-postgres-work-queue.md
+      - adr/0005-cohort-cutover.md
+      - adr/0006-monorepo-contract-first.md
+  - API:
+      - Transaction Service v1: api/transaction-service.md
+      - Wallet Service v1 (existing): api/wallet-service-v1.md
+      - Wallet Service v2 (proposed): api/wallet-service-v2.md
+  - Roadmap: roadmap.md
+  - Testing: testing.md
+  - Operations: operations.md

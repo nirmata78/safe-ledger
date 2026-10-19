@@ -1,0 +1,6 @@
+# Google-style OWNERS, expressed as CODEOWNERS. Contracts need owner review.
+*                          @nirmata78
+/api/                      @nirmata78
+/api/wallet-service/       @nirmata78   # consumer view of an external team's API; changes need their sign-off
+/gradle/libs.versions.toml @nirmata78   # single version policy
+/build-logic/              @nirmata78

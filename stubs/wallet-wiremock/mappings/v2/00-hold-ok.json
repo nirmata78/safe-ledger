@@ -1,0 +1,23 @@
+{
+  "name": "v2 hold OK",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v2/ACC-OK-[^/]+/holds",
+    "headers": {
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"holdId\":\"hld-{{randomValue type='UUID'}}\",\"reference\":\"{{jsonPath request.body '$.reference'}}\",\"accountNo\":\"{{request.pathSegments.[2]}}\",\"amount\":{{{jsonPath request.body '$.amount'}}},\"status\":\"HELD\",\"expiresAt\":\"{{now offset='300 seconds'}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

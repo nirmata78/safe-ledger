@@ -1,0 +1,12 @@
+.gradle/
+build/
+!build-logic/
+.kotlin/
+*.iml
+.idea/
+.vscode/
+out/
+.DS_Store
+site/
+docs/specs/
+.venv-docs/

@@ -1,0 +1,18 @@
+{
+  "name": "v1 debit DUP",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v1/ACC-DUP-[^/]+/debits"
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/problem+json"
+    },
+    "body": "{\"code\":\"DUPLICATE_REFERENCE\",\"title\":\"Reference already used\",\"existingDebitId\":\"dbt-existing-0001\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

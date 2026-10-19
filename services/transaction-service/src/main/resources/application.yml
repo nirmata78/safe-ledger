@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: transaction-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/safeledger}
+    username: ${DB_USER:safeledger}
+    password: ${DB_PASSWORD:safeledger}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 250   # ms; fail fast if our own DB is the problem
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8080
+  shutdown: graceful
+
+safeledger:
+  wallet:
+    base-url: ${WALLET_BASE_URL:http://localhost:8089/wallet}
+  # Illustrative exercise numbers. Every timeout is strictly shorter than its caller's.
+  budget:
+    server-total: 2400ms        # till abandons at ~3000 ms; 600 ms for network + slack
+    wallet-decision-call: 800ms # POST /debits (P1) or POST /holds (P2), capped by remaining budget
+    wallet-lookup-call: 300ms   # GET by reference to resolve an ambiguous decision call
+    wallet-async-call: 2s       # capture / credit / release from workers; nobody is waiting
+  rollout:
+    hold-capture-percent: 0     # Phase 2 cohort size, 0–100 (ADR-0005)
+    kill-switch: false          # true = every NEW payment uses DIRECT_DEBIT
+  stand-in:
+    enabled: false              # ADR-0002: built and tested, off until the business owns a floor limit
+    floor-limit-minor: 0
+    per-account-exposure-cap-minor: 0
+    global-exposure-cap-minor: 0
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      wallet:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 100
+        minimum-number-of-calls: 20
+        failure-rate-threshold: 50
+        # The setting that matters most: without it the breaker never trips on a SLOW wallet.
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 500ms
+        wait-duration-in-open-state: 5s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+  bulkhead:
+    instances:
+      wallet-decision:            # till path; never waits for a permit
+        max-concurrent-calls: 40
+        max-wait-duration: 0
+      wallet-async:               # workers; isolated so a backlog cannot starve live decisions
+        max-concurrent-calls: 8
+        max-wait-duration: 100ms
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

@@ -1,0 +1,18 @@
+{
+  "name": "v2 balances",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/wallet/v2/ACC-[A-Z]+-[^/]+/balances"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"accountNo\":\"{{request.pathSegments.[2]}}\",\"ledgerBalance\":{\"minorUnits\":500000,\"currency\":\"NGN\"},\"heldAmount\":{\"minorUnits\":0,\"currency\":\"NGN\"},\"availableBalance\":{\"minorUnits\":500000,\"currency\":\"NGN\"},\"asOf\":\"{{now}}\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

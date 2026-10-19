@@ -1,0 +1,23 @@
+{
+  "name": "v1 find debit SLOW -> found",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/wallet/v1/ACC-SLOW-[^/]+/debits",
+    "queryParameters": {
+      "reference": {
+        "matches": ".+"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "[{\"debitId\":\"dbt-late-0001\",\"reference\":\"{{request.query.reference}}\",\"amount\":{\"minorUnits\":1000,\"currency\":\"NGN\"},\"postedAt\":\"{{now}}\"}]",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

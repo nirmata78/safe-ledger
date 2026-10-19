@@ -1,0 +1,18 @@
+{
+  "name": "v2 hold missing idempotency key",
+  "priority": 8,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/wallet/v2/[^/]+/holds"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/problem+json"
+    },
+    "body": "{\"code\":\"IDEMPOTENCY_KEY_REQUIRED\",\"title\":\"Idempotency-Key required\"}",
+    "transformers": [
+      "response-template"
+    ]
+  }
+}
