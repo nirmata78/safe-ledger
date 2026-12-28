@@ -1,5 +1,9 @@
 # SafeLedger
 
+> **Archived design study.** The design is complete and stays online. Its implementation tasks were not built. Active work on
+> payment correctness, in Go and Java, continues in
+> [payment-runtime-lab](https://github.com/nirmata78/payment-runtime-lab).
+
 **A reference design for keeping a synchronous payment path correct and available when the wallet
 it depends on is slow, down, or shared with legacy debiters.**
 

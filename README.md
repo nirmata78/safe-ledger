@@ -1,5 +1,10 @@
 # SafeLedger
 
+> **Archived design study.** This repo is complete as a design and stays online with its
+> [docs site](https://nirmata78.github.io/safe-ledger/). Its implementation tasks were not built. Active work on
+> payment correctness, in Go and Java, continues in
+> [payment-runtime-lab](https://github.com/nirmata78/payment-runtime-lab).
+
 Reference design and implementation baseline for a **Transaction Service that stays correct and
 available when the external Wallet Service is slow, down, or shared with legacy debiters**. The callers
 are synchronous: a person standing at a till.
